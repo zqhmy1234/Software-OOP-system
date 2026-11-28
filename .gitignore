@@ -11,3 +11,6 @@ docs/template/**
 
 # 辅助文件
 CLAUDE.md
+
+# 辅助本地脚本
+scripts/**
