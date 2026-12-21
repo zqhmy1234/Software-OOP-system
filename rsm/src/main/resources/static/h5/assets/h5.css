@@ -1,0 +1,198 @@
+:root {
+  --bg: #0f1b17;
+  --panel: #16241f;
+  --panel-2: #1c2e28;
+  --line: #2a4038;
+  --text: #e8f0ec;
+  --muted: #93a9a0;
+  --brand: #2f9e74;
+  --warn: #d9a441;
+  --danger: #d45b4f;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body { margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  padding-bottom: 76px; /* 给底部导航留位置 */
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  background: rgba(15, 27, 23, .96);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(6px);
+}
+
+.topbar .back { color: var(--muted); font-size: 20px; width: 26px; }
+.topbar h1 { font-size: 17px; margin: 0; font-weight: 600; flex: 1; }
+.topbar .act { color: var(--brand); font-size: 14px; }
+
+.wrap { padding: 14px 14px 20px; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+.card.tap:active { background: var(--panel-2); }
+
+.row { display: flex; align-items: center; gap: 10px; }
+.between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.strong { font-weight: 600; }
+
+.tag {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.tag.a { color: #ff8f7a; border-color: #6d3227; background: #2a1712; }
+.tag.b { color: #e9b45c; border-color: #6b5223; background: #2a2312; }
+.tag.c { color: #7fd6b4; border-color: #2c5c4a; background: #12251f; }
+.tag.ok { color: #7fd6b4; border-color: #2c5c4a; }
+.tag.warn { color: #e9b45c; border-color: #6b5223; }
+.tag.bad { color: #ff8f7a; border-color: #6d3227; }
+
+.card.warn { border-color: #6b5223; background: #1f1d12; }
+.card.overdue { border-color: #6d3227; background: #21130f; }
+
+input, select, textarea {
+  width: 100%;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 15px;
+  font-family: inherit;
+}
+
+label.f { display: block; margin-bottom: 12px; color: var(--muted); font-size: 12px; }
+label.f input, label.f textarea { margin-top: 6px; color: var(--text); }
+
+textarea { min-height: 84px; resize: vertical; }
+
+button {
+  width: 100%;
+  background: var(--brand);
+  border: 0;
+  color: #fff;
+  padding: 13px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-family: inherit;
+}
+
+button:disabled { opacity: .55; }
+button.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
+button.warn { background: var(--warn); color: #1b1505; }
+button.danger { background: var(--danger); }
+
+.btn-row { display: flex; gap: 10px; }
+.btn-row button { flex: 1; }
+
+.thumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--panel-2);
+  display: block;
+}
+
+.photo-box {
+  position: relative;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.photo-box.filled { border-style: solid; padding: 0; overflow: hidden; border-color: var(--line); }
+.photo-box input[type=file] { display: none; }
+
+.progress { height: 6px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
+.progress > i { display: block; height: 100%; background: var(--brand); }
+
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  background: rgba(22, 36, 31, .98);
+  border-top: 1px solid var(--line);
+  padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+}
+
+.tabbar a {
+  flex: 1;
+  text-align: center;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 12px;
+  padding: 6px 0;
+}
+
+.tabbar a.active { color: var(--brand); }
+.tabbar a .ico { display: block; font-size: 18px; margin-bottom: 2px; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  background: #22352e;
+  border: 1px solid var(--line);
+  color: var(--text);
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 13px;
+  opacity: 0;
+  transition: opacity .2s;
+  z-index: 100;
+  pointer-events: none;
+  max-width: 86vw;
+  text-align: center;
+}
+
+.toast.show { opacity: 1; }
+
+.empty { text-align: center; color: var(--muted); padding: 40px 16px; font-size: 13px; line-height: 1.8; }
+
+.pending-badge {
+  position: fixed;
+  right: 14px;
+  bottom: 84px;
+  background: var(--warn);
+  color: #1b1505;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 12px;
+  z-index: 20;
+  display: none;
+}
+
+.pending-badge.show { display: block; }

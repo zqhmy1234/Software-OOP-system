@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>作业与审批 · RSM 管理台</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/app.js"></script>
+<script>
+  const content = mountShell('tasks', '作业与审批', 'A 级作业必须审批，B/C/D 级自动通过；通过后自动生成当日巡查清单');
+  const canAdd = can('task:add');
+  const canAudit = can('task:audit');
+  document.getElementById('head-extra').innerHTML =
+    canAdd ? '<button onclick="openForm()">新建作业</button>' : '';
+
+  let riskMap = {};
+
+  async function load() {
+    try {
+      const [tasks, risks] = await Promise.all([
+        api('/tasks?page_number=1&page_size=50'),
+        api('/risks/all')
+      ]);
+      riskMap = {};
+      (risks.data || []).forEach(r => { riskMap[r.id] = r; });
+      render(tasks.data || []);
+    } catch (e) {
+      content.innerHTML = `<div class="card empty">${esc(e.message)}</div>`;
+    }
+  }
+
+  function render(list) {
+    if (!list.length) {
+      content.innerHTML = '<div class="card empty">还没有作业。新建一条作业，审批通过后清单会自动生成。</div>';
+      return;
+    }
+    content.innerHTML = `
+      <div class="card">
+        <table>
+          <thead>
+          <tr><th>作业</th><th>作业日</th><th>关联风险</th><th>等级</th><th>负责人</th><th>审批</th><th>清单</th><th></th></tr>
+          </thead>
+          <tbody>
+          ${list.map(t => `
+            <tr>
+              <td><strong>${esc(t.taskName)}</strong>
+                  <div class="muted" style="font-size:12px">${esc(t.deptName || '')} ${esc(t.taskDesc || '')}</div></td>
+              <td class="muted">${esc(t.taskDate || '—')}</td>
+              <td class="muted">${esc(t.riskName || '—')}</td>
+              <td>${levelTag(t.riskLevel)}</td>
+              <td class="muted">${esc(t.mandateHolder || '—')}</td>
+              <td>${statusTag('task', t.approvalStatus)}
+                  ${t.reviewer ? `<div class="muted" style="font-size:12px">${esc(t.reviewer)} · ${fmtTime(t.reviewTime)}</div>` : ''}
+                  ${t.reviewOpinion ? `<div class="muted" style="font-size:12px">${esc(t.reviewOpinion)}</div>` : ''}</td>
+              <td>${t.patrolListId
+                  ? `<a href="/h5/list.html?listId=${t.patrolListId}" target="_blank">#${t.patrolListId} ↗</a>`
+                  : '<span class="muted">—</span>'}</td>
+              <td style="white-space:nowrap">
+                ${canAudit && t.approvalStatus === 0 && t.riskLevel === 'A'
+                  ? `<button class="sm" onclick="approve(${t.id})">审批</button>` : ''}
+                ${canAudit && t.approvalStatus === 0 && t.riskLevel === 'A'
+                  ? `<button class="ghost sm" onclick="reject(${t.id})">驳回</button>` : ''}
+                ${t.approvalStatus === 1
+                  ? `<button class="ghost sm" onclick="regenerate(${t.id})">补生成</button>` : ''}
+              </td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function openForm() {
+    const options = Object.values(riskMap)
+      .map(r => `<option value="${r.id}">${esc(r.riskName)}（${r.riskLevel} 级）</option>`)
+      .join('');
+    openModal(`
+      <h3>新建作业</h3>
+      <label class="field">作业名称 *
+        <input id="f-name">
+      </label>
+      <div class="row mt">
+        <label class="field">关联风险 *（必选）
+          <select id="f-risk">${options}</select>
+        </label>
+        <label class="field">作业日
+          <input id="f-date" type="date" value="${new Date().toISOString().slice(0, 10)}">
+        </label>
+      </div>
+      <div class="row mt">
+        <label class="field">班组
+          <input id="f-dept" value="采煤一班">
+        </label>
+        <label class="field">负责人
+          <input id="f-holder">
+        </label>
+        <label class="field">类型
+          <input id="f-type" value="作业">
+        </label>
+      </div>
+      <label class="field mt">作业描述
+        <textarea id="f-desc"></textarea>
+      </label>
+      <div class="muted" style="font-size:12px;margin-top:8px">
+        说明：选 A 级风险 → 提交后待审批；选 B/C/D → 提交即自动通过并生成清单。
+        若该风险下没有启用的巡查点，生成会失败并回滚。
+      </div>
+      <div class="actions">
+        <button class="ghost" onclick="closeModal()">取消</button>
+        <button onclick="save()">提交</button>
+      </div>`);
+  }
+
+  async function save() {
+    const riskId = document.getElementById('f-risk').value;
+    const body = {
+      taskName: document.getElementById('f-name').value.trim(),
+      riskId: riskId ? Number(riskId) : null,
+      taskDate: document.getElementById('f-date').value || null,
+      deptName: document.getElementById('f-dept').value.trim(),
+      mandateHolder: document.getElementById('f-holder').value.trim(),
+      typeName: document.getElementById('f-type').value.trim(),
+      taskDesc: document.getElementById('f-desc').value.trim()
+    };
+    if (!body.taskName) { toast('作业名称不能为空'); return; }
+    if (!body.riskId) { toast('必须关联风险库中的风险'); return; }
+    try {
+      const payload = await api('/tasks', { method: 'POST', body });
+      closeModal();
+      const approved = payload.data && payload.data.approvalStatus === 1;
+      toast(approved ? '已提交并自动通过，清单已生成' : '已提交，等待 A 级审批');
+      load();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  function approve(id) {
+    openModal(`
+      <h3>A 级作业审批</h3>
+      <label class="field">审批意见
+        <textarea id="f-opinion">风险措施已落实，同意作业</textarea>
+      </label>
+      <div class="actions">
+        <button class="ghost" onclick="closeModal()">取消</button>
+        <button onclick="doApprove(${id}, true)">通过</button>
+      </div>`);
+  }
+
+  function reject(id) {
+    openModal(`
+      <h3>驳回作业</h3>
+      <label class="field">驳回原因
+        <textarea id="f-opinion">风险措施未落实，请补充后再报</textarea>
+      </label>
+      <div class="actions">
+        <button class="ghost" onclick="closeModal()">取消</button>
+        <button class="danger" onclick="doApprove(${id}, false)">确认驳回</button>
+      </div>`);
+  }
+
+  async function doApprove(id, pass) {
+    const opinion = document.getElementById('f-opinion').value.trim();
+    try {
+      await api(`/tasks/${id}/${pass ? 'approve' : 'reject'}`, { method: 'POST', body: { opinion } });
+      closeModal();
+      toast(pass ? '已通过，清单已生成' : '已驳回');
+      load();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function regenerate(id) {
+    try {
+      const payload = await api(`/tasks/${id}/generate`, { method: 'POST' });
+      toast(payload.msg || '已补生成');
+      load();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  load();
+</script>
+</body>
+</html>

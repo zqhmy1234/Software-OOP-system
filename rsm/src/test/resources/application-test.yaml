@@ -1,0 +1,30 @@
+server:
+  port: 0
+
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${RSM_TEST_DB_URL:jdbc:mysql://127.0.0.1:3306/rsm_mvp_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${RSM_TEST_DB_USERNAME:root}
+    # 不写死口令：跑测试时用环境变量传入，例如
+    #   RSM_TEST_DB_PASSWORD=*** mvnw test
+    password: ${RSM_TEST_DB_PASSWORD:}
+
+rsm:
+  jwt:
+    key: test-only-secret
+    ttl-minutes: 60
+  upload:
+    dir: ./target/test-uploads
+    max-bytes: 2097152
+    allowed-types: image/jpeg,image/png
+  h5:
+    base-url: http://localhost/h5
+  # 测试自己准备数据，不要演示数据
+  demo-data: false
+  token-store: memory
+
+logging:
+  level:
+    root: WARN
+    com.rc: INFO

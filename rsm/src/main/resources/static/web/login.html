@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · RSM 管理台</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <style>
+    body { display: grid; place-items: center; min-height: 100vh; }
+    .login { width: min(380px, 92vw); }
+    .login h1 { font-size: 20px; letter-spacing: 3px; margin: 0 0 6px; }
+    .login .hint { color: var(--muted); font-size: 12px; margin-bottom: 22px; line-height: 1.7; }
+    .login label.field { margin-bottom: 14px; }
+    .login input { width: 100%; }
+    .login button { width: 100%; margin-top: 6px; }
+    .accounts { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 12px; }
+    .accounts button { width: auto; padding: 4px 10px; font-size: 12px; margin: 4px 4px 0 0; background: transparent; border: 1px solid var(--line); color: var(--muted); }
+    .err { color: var(--danger); font-size: 13px; min-height: 20px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+<form class="login card" onsubmit="return doLogin(event)">
+  <h1>RSM 矿山安全</h1>
+  <div class="hint">风险预控与隐患排查 · MVP<br>作业驱动巡查 / 隐患闭环 / 手机拍照留痕</div>
+
+  <label class="field">账号
+    <input id="username" autocomplete="username" placeholder="admin / safety / supervisor / worker">
+  </label>
+  <label class="field">密码
+    <input id="password" type="password" autocomplete="current-password" placeholder="123456">
+  </label>
+
+  <button type="submit">登 录</button>
+  <div class="err" id="err"></div>
+
+  <div class="accounts">
+    演示账号（密码都是 123456）：
+    <div>
+      <button type="button" onclick="fill('admin')">管理员</button>
+      <button type="button" onclick="fill('safety')">安全员</button>
+      <button type="button" onclick="fill('supervisor')">隐患主管</button>
+      <button type="button" onclick="fill('worker')">现场员工</button>
+    </div>
+  </div>
+</form>
+
+<script src="assets/app.js"></script>
+<script>
+  function fill(name) {
+    document.getElementById('username').value = name;
+    document.getElementById('password').value = '123456';
+  }
+
+  async function doLogin(event) {
+    event.preventDefault();
+    const err = document.getElementById('err');
+    err.textContent = '';
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (!username || !password) {
+      err.textContent = '请输入账号和密码';
+      return false;
+    }
+    try {
+      const payload = await api('/login', { method: 'POST', body: { username, password } });
+      saveSession(payload.data);
+      const redirect = new URLSearchParams(location.search).get('redirect');
+      location.href = redirect || 'index.html';
+    } catch (e) {
+      err.textContent = e.message;
+    }
+    return false;
+  }
+</script>
+</body>
+</html>

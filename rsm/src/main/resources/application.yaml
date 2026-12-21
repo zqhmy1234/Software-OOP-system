@@ -1,0 +1,46 @@
+server:
+  port: ${RSM_PORT:8080}
+  timezone: Asia/Shanghai
+
+spring:
+  application:
+    name: rsm-mvp
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${RSM_DB_URL:jdbc:mysql://127.0.0.1:3306/rsm_mvp?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${RSM_DB_USERNAME:root}
+    password: ${RSM_DB_PASSWORD:}
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 20MB
+  jackson:
+    default-property-inclusion: non_null
+    time-zone: Asia/Shanghai
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+rsm:
+  jwt:
+    # 仅用于开发演示；部署前必须改掉
+    key: ${RSM_JWT_KEY:rsm-mvp-dev-secret-change-me}
+    ttl-minutes: ${RSM_TOKEN_TTL_MINUTES:1440}
+  upload:
+    dir: ${RSM_UPLOAD_DIR:./uploads}
+    max-bytes: ${RSM_UPLOAD_MAX_BYTES:10485760}
+    allowed-types: image/jpeg,image/png,image/webp
+  h5:
+    # 二维码里写入的 H5 访问地址，局域网演示时改成 http://<本机IP>:8080/h5
+    base-url: ${RSM_H5_BASE_URL:http://localhost:8080/h5}
+
+logging:
+  level:
+    root: INFO
+    com.rc: DEBUG

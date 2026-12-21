@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>随手拍 · RSM 现场端</title>
+  <link rel="stylesheet" href="assets/h5.css">
+</head>
+<body>
+<script src="assets/h5.js"></script>
+<script>
+  const content = mountH5('随手拍上报', 'snapshot');
+  const user = currentUser();
+  let blob = null;
+  let geo = null;
+
+  content.innerHTML = `
+    <div class="card">
+      <div class="muted small" style="line-height:1.8">
+        拍照 + 位置 + 一句话就能上报，不需要先填长表单。<br>
+        提交后进入统一审核池，由隐患主管定性。
+      </div>
+    </div>
+
+    <div class="photo-box" id="box" onclick="document.getElementById('file').click()">
+      <div>📷 点击拍照</div>
+    </div>
+    <input id="file" type="file" accept="image/*" capture="environment">
+
+    <div class="card" style="margin-top:12px">
+      <label class="f">一句话描述问题 *
+        <textarea id="desc" placeholder="例如：皮带防护罩缺失"></textarea>
+      </label>
+      <label class="f">位置
+        <input id="location" placeholder="可手填，如：主运输巷 120m 处">
+      </label>
+      <div class="muted small" id="geo" style="margin-bottom:12px">定位：未获取</div>
+      <button id="submit" onclick="submitSnapshot()">提交上报</button>
+    </div>`;
+
+  document.getElementById('file').addEventListener('change', onPick);
+  locate();
+
+  async function locate() {
+    const g = await getLocation();
+    const box = document.getElementById('geo');
+    if (g) {
+      geo = g;
+      box.textContent = `定位：${g.lat.toFixed(5)}, ${g.lng.toFixed(5)}`;
+    } else {
+      box.textContent = '定位：未获取（将以手填位置为准）';
+    }
+  }
+
+  async function onPick(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    toast('正在处理照片…');
+    try {
+      blob = await processPhoto(file, [
+        new Date().toLocaleString(),
+        user.nickName || user.username
+      ]);
+      const box = document.getElementById('box');
+      box.classList.add('filled');
+      box.innerHTML = `<img class="thumb" src="${URL.createObjectURL(blob)}" alt="预览">`;
+      toast('已加时间/人员水印');
+    } catch (err) {
+      toast('照片处理失败：' + err.message);
+    }
+  }
+
+  async function submitSnapshot() {
+    if (!blob) { toast('请先拍照'); return; }
+    const desc = document.getElementById('desc').value.trim();
+    if (!desc) { toast('请用一句话描述问题'); return; }
+    const btn = document.getElementById('submit');
+    btn.disabled = true;
+    try {
+      const imgPath = await uploadBlob(blob, uuid() + '.jpg');
+      await api('/snapshots', {
+        method: 'POST',
+        body: {
+          imgPath,
+          desc,
+          location: document.getElementById('location').value.trim() || null,
+          longitude: geo ? geo.lng : null,
+          latitude: geo ? geo.lat : null,
+          meta: {
+            takenAt: new Date().toISOString(),
+            lat: geo ? geo.lat : null,
+            lng: geo ? geo.lng : null,
+            operatorName: user.nickName || user.username,
+            geoSource: geo ? geo.source : 'manual'
+          }
+        }
+      });
+      toast('已上报，等待审核');
+      setTimeout(() => location.href = 'lists.html', 700);
+    } catch (e) {
+      toast(e.message);
+      btn.disabled = false;
+    }
+  }
+</script>
+</body>
+</html>

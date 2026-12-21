@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>巡查点 · RSM 管理台</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/app.js"></script>
+<script>
+  const content = mountShell('points', '巡查点与二维码', '巡查点挂在风险下；打印二维码贴在现场，手机扫码即可巡查');
+  const editable = can('point:edit');
+  document.getElementById('head-extra').innerHTML =
+    editable ? '<button onclick="openForm()">新建巡查点</button>' : '';
+
+  let riskMap = {};
+
+  async function load() {
+    try {
+      const [points, risks] = await Promise.all([
+        api('/patrol/points?page_number=1&page_size=100'),
+        api('/risks/all')
+      ]);
+      riskMap = {};
+      (risks.data || []).forEach(r => { riskMap[r.id] = r; });
+      render(points.data || []);
+    } catch (e) {
+      content.innerHTML = `<div class="card empty">${esc(e.message)}</div>`;
+    }
+  }
+
+  function render(list) {
+    if (!list.length) {
+      content.innerHTML = '<div class="card empty">还没有巡查点。没有巡查点，作业审批后就生成不了清单。</div>';
+      return;
+    }
+    content.innerHTML = `
+      <div class="card">
+        <table>
+          <thead>
+          <tr><th>二维码</th><th>巡查点</th><th>所属风险</th><th>位置</th><th>检查项</th><th>编码</th>${editable ? '<th></th>' : ''}</tr>
+          </thead>
+          <tbody>
+          ${list.map(p => `
+            <tr>
+              <td><img data-qr="${p.id}" alt="QR" style="width:72px;height:72px;border-radius:6px;background:#fff"></td>
+              <td><strong>${esc(p.patrolName)}</strong><div class="muted" style="font-size:12px">${esc(p.patrolDesc || '')}</div></td>
+              <td class="muted">${esc(p.riskName || '未关联')}</td>
+              <td class="muted">${esc(p.position || '—')}</td>
+              <td class="muted" style="max-width:300px">${esc(p.checkItem || '—')}</td>
+              <td class="muted" style="font-size:12px">${esc(p.qrCode || '')}</td>
+              ${editable ? `<td>
+                <button class="ghost sm" onclick='openForm(${JSON.stringify(p)})'>编辑</button>
+                <button class="ghost sm" onclick="remove(${p.id})">删除</button>
+              </td>` : ''}
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="muted" style="font-size:12px">
+        提示：二维码里编码的是 H5 扫码页地址。局域网演示时把 RSM_H5_BASE_URL 改成 http://&lt;本机IP&gt;:8080/h5，
+        手机用系统相机扫码即可打开。
+      </div>`;
+    list.forEach(p => loadQr(p.id));
+  }
+
+  /** 二维码接口需要 token，所以用 fetch 取 blob 再挂到 img 上 */
+  async function loadQr(id) {
+    const img = document.querySelector(`img[data-qr="${id}"]`);
+    if (!img) return;
+    try {
+      const resp = await fetch(`${API}/patrol/points/${id}/qrcode`, {
+        headers: { authorization: token() }
+      });
+      if (!resp.ok) return;
+      img.src = URL.createObjectURL(await resp.blob());
+    } catch (e) { /* 忽略，保持空白 */ }
+  }
+
+  function openForm(point) {
+    const p = point || {};
+    const options = Object.values(riskMap)
+      .map(r => `<option value="${r.id}" ${p.riskId === r.id ? 'selected' : ''}>${esc(r.riskName)}（${r.riskLevel} 级）</option>`)
+      .join('');
+    openModal(`
+      <h3>${point ? '编辑巡查点' : '新建巡查点'}</h3>
+      <label class="field">巡查点名称 *
+        <input id="f-name" value="${esc(p.patrolName || '')}">
+      </label>
+      <div class="row mt">
+        <label class="field">所属风险
+          <select id="f-risk"><option value="">（不关联）</option>${options}</select>
+        </label>
+        <label class="field">位置
+          <input id="f-position" value="${esc(p.position || '')}">
+        </label>
+        <label class="field">安全员
+          <input id="f-officer" value="${esc(p.securityOfficer || '')}">
+        </label>
+      </div>
+      <label class="field mt">检查项（生成清单时复制到巡检项）
+        <input id="f-item" value="${esc(p.checkItem || '')}">
+      </label>
+      <label class="field mt">二维码编码（留空自动生成）
+        <input id="f-qr" value="${esc(p.qrCode || '')}" placeholder="PT-XXXXXXXX">
+      </label>
+      <div class="actions">
+        <button class="ghost" onclick="closeModal()">取消</button>
+        <button onclick="save(${point ? point.id : 'null'})">保存</button>
+      </div>`);
+  }
+
+  async function save(id) {
+    const riskId = document.getElementById('f-risk').value;
+    const body = {
+      patrolName: document.getElementById('f-name').value.trim(),
+      riskId: riskId ? Number(riskId) : null,
+      position: document.getElementById('f-position').value.trim(),
+      securityOfficer: document.getElementById('f-officer').value.trim(),
+      checkItem: document.getElementById('f-item').value.trim(),
+      qrCode: document.getElementById('f-qr').value.trim()
+    };
+    if (!body.patrolName) { toast('巡查点名称不能为空'); return; }
+    try {
+      if (id) await api('/patrol/points/' + id, { method: 'PUT', body });
+      else await api('/patrol/points', { method: 'POST', body });
+      closeModal();
+      toast('已保存');
+      load();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function remove(id) {
+    if (!confirm('确认删除这个巡查点？')) return;
+    try {
+      await api('/patrol/points/' + id, { method: 'DELETE' });
+      toast('已删除');
+      load();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  load();
+</script>
+</body>
+</html>

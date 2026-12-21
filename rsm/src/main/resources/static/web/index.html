@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>今日看板 · RSM 管理台</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/app.js"></script>
+<script>
+  const content = mountShell('index', '今日看板', '只做三个数字：今天是否安全，一眼能看出来');
+  const extra = document.getElementById('head-extra');
+
+  async function load() {
+    try {
+      const [dash, lists] = await Promise.all([
+        api('/dashboard/today'),
+        api('/patrol/today')
+      ]);
+      renderStats(dash.data);
+      renderLists(lists.data || []);
+    } catch (e) {
+      content.innerHTML = `<div class="card empty">${esc(e.message)}</div>`;
+    }
+  }
+
+  function renderStats(d) {
+    const rate = d.patrolCompletionRate == null ? '—' : d.patrolCompletionRate;
+    content.innerHTML = `
+      <div class="stat-row">
+        <div class="stat">
+          <div class="label">今日巡查完成率</div>
+          <div class="value">${rate}${rate === '—' ? '' : '<small>%</small>'}</div>
+          <div class="muted" style="margin-top:6px;font-size:12px">${d.todayListFinished} / ${d.todayListTotal} 张清单</div>
+        </div>
+        <div class="stat ${d.overdueTroubleCount > 0 ? 'danger' : ''}">
+          <div class="label">超期未整改隐患</div>
+          <div class="value">${d.overdueTroubleCount}</div>
+          <div class="muted" style="margin-top:6px;font-size:12px">超过整改期限仍未闭环</div>
+        </div>
+        <div class="stat ${d.todayALevelTaskCount > 0 ? 'warn' : ''}">
+          <div class="label">今日 A 级作业</div>
+          <div class="value">${d.todayALevelTaskCount}</div>
+          <div class="muted" style="margin-top:6px;font-size:12px">重大风险作业，须审批</div>
+        </div>
+      </div>
+      <div class="card mt">
+        <div class="row" style="justify-content:space-between">
+          <strong>今日巡查清单</strong>
+          <span class="muted" style="font-size:12px">
+            待审核随手拍 ${d.pendingSnapshotCount} 条 ·
+            数据每 30 秒自动刷新 ·
+            <span id="updated"></span>
+          </span>
+        </div>
+        <div id="lists" class="mt"></div>
+      </div>`;
+    extra.innerHTML = '<button class="ghost sm" onclick="load()">立即刷新</button>';
+    document.getElementById('updated').textContent = '更新于 ' + new Date().toLocaleTimeString();
+  }
+
+  function renderLists(lists) {
+    const box = document.getElementById('lists');
+    if (!lists.length) {
+      box.innerHTML = '<div class="empty">今天还没有巡查清单。到「作业与审批」新建作业后会自动生成。</div>';
+      return;
+    }
+    box.innerHTML = `
+      <table>
+        <thead>
+        <tr><th>清单</th><th>作业</th><th>进度</th><th>隐患</th><th>状态</th><th>截止</th><th></th></tr>
+        </thead>
+        <tbody>
+        ${lists.map(l => `
+          <tr class="${l.highlight ? 'highlight' : ''}">
+            <td>${esc(l.patrolListName)}</td>
+            <td class="muted">${esc(l.taskName || '—')}</td>
+            <td>${l.checkedCount} / ${l.totalCount}</td>
+            <td>${l.hiddenTroubleCount > 0 ? `<span class="tag bad">${l.hiddenTroubleCount}</span>` : '0'}</td>
+            <td>${statusTag('list', l.status)}${l.lateFlag === 1 ? ' <span class="row-late">迟交</span>' : ''}</td>
+            <td class="muted">${fmtTime(l.deadline)}</td>
+            <td><a class="sm" href="/h5/list.html?listId=${l.id}" target="_blank">去巡查 ↗</a></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>`;
+  }
+
+  load();
+  setInterval(load, 30000);
+</script>
+</body>
+</html>

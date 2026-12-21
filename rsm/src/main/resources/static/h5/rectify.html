@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>我的整改 · RSM 现场端</title>
+  <link rel="stylesheet" href="assets/h5.css">
+</head>
+<body>
+<script src="assets/h5.js"></script>
+<script>
+  const content = mountH5('我的整改', 'rectify');
+
+  async function load() {
+    try {
+      const payload = await api('/me/troubles');
+      render(payload.data || []);
+    } catch (e) {
+      content.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    }
+  }
+
+  function render(list) {
+    if (!list.length) {
+      content.innerHTML = `
+        <div class="empty">
+          没有派给你的整改任务。<br>
+          隐患主管指派后会出现在这里。
+        </div>`;
+      return;
+    }
+    content.innerHTML = list.map(t => {
+      const overdue = t.deadline && new Date(String(t.deadline).replace(' ', 'T')) < new Date() && t.status !== 4;
+      return `
+        <div class="card ${overdue ? 'overdue' : ''}">
+          <div class="between">
+            <div class="strong">${esc(t.troubleTitle)}</div>
+            ${statusTag('trouble', t.status)}
+          </div>
+          <div class="muted small" style="margin:8px 0">${esc(t.troubleDesc || '')}</div>
+          <div class="muted small">
+            位置：${esc(t.location || '—')}<br>
+            期限：${fmtTime(t.deadline)} ${overdue ? '<span class="tag bad">已超期</span>' : ''}
+          </div>
+          ${t.troubleImgPath ? `<img class="thumb" src="${esc(t.troubleImgPath)}" style="margin-top:10px">` : ''}
+          ${t.status === 2 ? `
+            <div class="btn-row" style="margin-top:12px">
+              <button onclick="openRectify(${t.id})">整改反馈</button>
+            </div>` : `
+            <div class="muted small" style="margin-top:12px">已提交整改，等待主管复查</div>`}
+        </div>`;
+    }).join('');
+  }
+
+  function openRectify(id) {
+    content.innerHTML = `
+      <div class="card">
+        <div class="strong">整改反馈 #${id}</div>
+        <label class="f" style="margin-top:12px">整改描述 *
+          <textarea id="desc" placeholder="例如：已更换防护罩并试运行"></textarea>
+        </label>
+        <div class="photo-box" id="box" onclick="document.getElementById('file').click()">
+          <div>📷 拍摄整改后照片</div>
+        </div>
+        <input id="file" type="file" accept="image/*" capture="environment">
+        <div class="btn-row" style="margin-top:12px">
+          <button class="ghost" onclick="load()">取消</button>
+          <button id="btn" onclick="doRectify(${id})">提交</button>
+        </div>
+      </div>`;
+    pendingBlob = null;
+    document.getElementById('file').addEventListener('change', async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      toast('正在处理照片…');
+      try {
+        pendingBlob = await processPhoto(file, [new Date().toLocaleString(), '整改照片']);
+        const box = document.getElementById('box');
+        box.classList.add('filled');
+        box.innerHTML = `<img class="thumb" src="${URL.createObjectURL(pendingBlob)}">`;
+      } catch (err) { toast('照片处理失败'); }
+    });
+  }
+
+  let pendingBlob = null;
+
+  async function doRectify(id) {
+    const desc = document.getElementById('desc').value.trim();
+    if (!desc && !pendingBlob) { toast('请填写整改描述或上传照片'); return; }
+    const btn = document.getElementById('btn');
+    btn.disabled = true;
+    try {
+      let imgPath = null;
+      if (pendingBlob) imgPath = await uploadBlob(pendingBlob, uuid() + '.jpg');
+      await api(`/troubles/${id}/rectify`, { method: 'POST', body: { desc, imgPath } });
+      toast('已提交，等待复查');
+      setTimeout(load, 500);
+    } catch (e) {
+      toast(e.message);
+      btn.disabled = false;
+    }
+  }
+
+  load();
+</script>
+</body>
+</html>

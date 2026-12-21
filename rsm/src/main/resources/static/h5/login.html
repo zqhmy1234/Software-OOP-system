@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>登录 · RSM 现场端</title>
+  <link rel="stylesheet" href="assets/h5.css">
+  <style>
+    .login { padding: 40px 22px; }
+    h1 { font-size: 22px; letter-spacing: 3px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 26px; line-height: 1.7; }
+    label.f { display: block; margin-bottom: 14px; color: var(--muted); font-size: 12px; }
+    label.f input { margin-top: 6px; }
+    .err { color: var(--danger); font-size: 13px; min-height: 20px; margin-top: 10px; }
+    .quick { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--muted); font-size: 12px; }
+    .quick button { width: auto; padding: 7px 13px; font-size: 13px; margin: 6px 6px 0 0; background: transparent; border: 1px solid var(--line); color: var(--muted); }
+  </style>
+</head>
+<body>
+<div class="login">
+  <h1>RSM 现场端</h1>
+  <div class="sub">按当日作业生成的清单扫码巡查、逐项拍照；<br>发现隐患就地上报，随手拍零门槛提交。</div>
+
+  <form onsubmit="return doLogin(event)">
+    <label class="f">账号<input id="username" autocomplete="username" placeholder="safety / worker / supervisor"></label>
+    <label class="f">密码<input id="password" type="password" autocomplete="current-password" placeholder="123456"></label>
+    <button type="submit">登 录</button>
+    <div class="err" id="err"></div>
+  </form>
+
+  <div class="quick">
+    演示账号（密码 123456）：
+    <div>
+      <button onclick="fill('safety')">安全员</button>
+      <button onclick="fill('worker')">现场员工</button>
+      <button onclick="fill('supervisor')">隐患主管</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/h5.js"></script>
+<script>
+  function fill(name) {
+    document.getElementById('username').value = name;
+    document.getElementById('password').value = '123456';
+  }
+
+  async function doLogin(event) {
+    event.preventDefault();
+    const err = document.getElementById('err');
+    err.textContent = '';
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (!username || !password) { err.textContent = '请输入账号和密码'; return false; }
+    try {
+      const payload = await api('/login', { method: 'POST', body: { username, password } });
+      saveSession(payload.data);
+      const redirect = new URLSearchParams(location.search).get('redirect');
+      location.href = redirect || 'lists.html';
+    } catch (e) {
+      err.textContent = e.message;
+    }
+    return false;
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>我的清单 · RSM 现场端</title>
+  <link rel="stylesheet" href="assets/h5.css">
+</head>
+<body>
+<script src="assets/h5.js"></script>
+<script>
+  const content = mountH5('今日清单', 'lists', {
+    action: '<a class="act" href="scan.html">扫码</a>'
+  });
+  const user = currentUser();
+
+  async function load() {
+    try {
+      const payload = await api('/patrol/today');
+      render(payload.data || []);
+    } catch (e) {
+      content.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    }
+  }
+
+  function render(lists) {
+    const head = `
+      <div class="card" style="border-color:var(--line)">
+        <div class="between">
+          <div>
+            <div class="strong">${esc(user.nickName || user.username)}</div>
+            <div class="muted small">${esc(user.roleLabel || user.roleCode)} · ${new Date().toLocaleDateString()}</div>
+          </div>
+          <a class="tag" href="me.html">账号</a>
+        </div>
+      </div>`;
+
+    if (!lists.length) {
+      content.innerHTML = head + `
+        <div class="empty">
+          今天还没有巡查清单。<br>
+          清单由当日作业自动生成——先让安全员在管理台建作业。<br><br>
+          <a href="snapshot.html"><button class="ghost">先去随手拍上报</button></a>
+        </div>`;
+      return;
+    }
+    content.innerHTML = head + lists.map(l => {
+      const ratio = l.totalCount ? Math.round((l.checkedCount / l.totalCount) * 100) : 0;
+      const cls = l.status === 2 ? 'overdue' : (l.status === 0 ? 'warn' : '');
+      return `
+        <a href="list.html?listId=${l.id}" style="text-decoration:none;color:inherit">
+          <div class="card tap ${cls}">
+            <div class="between">
+              <div class="strong">${esc(l.patrolListName)}</div>
+              ${statusTag('list', l.status)}
+            </div>
+            <div class="muted small" style="margin:6px 0 10px">
+              作业：${esc(l.taskName || '—')} · 截止 ${fmtTime(l.deadline)}
+              ${l.lateFlag === 1 ? ' · 迟交' : ''}
+            </div>
+            <div class="progress"><i style="width:${ratio}%"></i></div>
+            <div class="between small muted" style="margin-top:8px">
+              <span>已查 ${l.checkedCount} / ${l.totalCount}</span>
+              <span>${l.hiddenTroubleCount > 0 ? `发现隐患 ${l.hiddenTroubleCount}` : '暂无隐患'}</span>
+            </div>
+          </div>
+        </a>`;
+    }).join('');
+  }
+
+  load();
+</script>
+</body>
+</html>

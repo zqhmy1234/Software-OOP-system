@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>我的 · RSM 现场端</title>
+  <link rel="stylesheet" href="assets/h5.css">
+</head>
+<body>
+<script src="assets/h5.js"></script>
+<script>
+  const content = mountH5('我的', 'me');
+  const user = currentUser();
+
+  content.innerHTML = `
+    <div class="card">
+      <div class="strong" style="font-size:17px">${esc(user.nickName || user.username)}</div>
+      <div class="muted small" style="margin-top:6px">
+        ${esc(user.roleLabel || user.roleCode)} · ${esc(user.phone || '未填手机号')}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="between">
+        <div>
+          <div class="strong">离线待同步</div>
+          <div class="muted small" id="pending-text">检查中…</div>
+        </div>
+        <button style="width:auto;padding:9px 16px" onclick="syncQueue(true)">立即同步</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="muted small" style="line-height:1.9">
+        本端只做现场执行：按清单巡查、逐项拍照、随手拍上报、整改反馈。<br>
+        配置与审批在 Web 管理台完成。
+      </div>
+      <div class="btn-row" style="margin-top:12px">
+        <a href="/web/index.html" style="flex:1;text-decoration:none">
+          <button class="ghost">打开管理台</button>
+        </a>
+      </div>
+    </div>
+
+    <div class="card">
+      <button class="danger" onclick="doLogout()">退出登录</button>
+    </div>
+
+    <div class="muted small" style="text-align:center;margin-top:8px">
+      RSM MVP · 作业驱动的拍照巡查 + 隐患闭环
+    </div>`;
+
+  refreshPendingText();
+  window.addEventListener('online', refreshPendingText);
+
+  async function refreshPendingText() {
+    try {
+      const all = await dbAll();
+      document.getElementById('pending-text').textContent =
+        all.length ? `${all.length} 条记录待补传` : '没有待补传记录';
+    } catch (e) {
+      document.getElementById('pending-text').textContent = '本机不支持离线暂存';
+    }
+  }
+
+  function doLogout() {
+    api('/logout', { method: 'POST' }).catch(() => {}).finally(() => {
+      clearSession();
+      location.href = 'login.html';
+    });
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>隐患详情 · RSM 现场端</title>
+  <link rel="stylesheet" href="assets/h5.css">
+  <style>
+    .timeline { list-style: none; margin: 0; padding: 0; }
+    .timeline li { position: relative; padding: 0 0 18px 18px; border-left: 1px solid var(--line); }
+    .timeline li:last-child { border-left-color: transparent; padding-bottom: 0; }
+    .timeline li::before {
+      content: ""; position: absolute; left: -5px; top: 5px;
+      width: 9px; height: 9px; border-radius: 50%; background: var(--brand);
+    }
+    .timeline .t { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  </style>
+</head>
+<body>
+<script src="assets/h5.js"></script>
+<script>
+  const troubleId = new URLSearchParams(location.search).get('troubleId');
+  const content = mountH5('隐患详情', 'lists', { back: 'lists.html' });
+  const ACTION = { REPORT: '上报', AUDIT: '审核', ASSIGN: '指派', RECTIFY: '整改', REVIEW: '复查', CLOSE: '关闭' };
+
+  (async function load() {
+    try {
+      const payload = await api('/troubles/' + troubleId);
+      const { trouble: t, statusLabel, records } = payload.data;
+      content.innerHTML = `
+        <div class="card">
+          <div class="between">
+            <div class="strong">${esc(t.troubleTitle)}</div>
+            <span class="tag">${esc(statusLabel)}</span>
+          </div>
+          <div class="muted small" style="margin:10px 0;line-height:1.8">
+            位置：${esc(t.location || '—')}<br>
+            描述：${esc(t.troubleDesc || '—')}<br>
+            整改期限：${fmtTime(t.deadline)}<br>
+            整改人：${esc(t.handlerName || '未指派')}
+          </div>
+          ${t.troubleImgPath ? `<img class="thumb" src="${esc(t.troubleImgPath)}">` : ''}
+          ${t.handleImgPath ? `<div class="muted small" style="margin:12px 0 6px">整改照片</div>
+             <img class="thumb" src="${esc(t.handleImgPath)}">` : ''}
+        </div>
+        <div class="card">
+          <div class="strong" style="margin-bottom:12px">处理时间线</div>
+          <ul class="timeline">
+            ${records.length ? records.map(r => `
+              <li>
+                <div class="strong small">${esc(ACTION[r.action] || r.action)}
+                  ${r.fromStatus != null ? `<span class="muted">· ${statusLabelOf(r.fromStatus)} → ${statusLabelOf(r.toStatus)}</span>` : ''}</div>
+                <div class="muted small">${esc(r.opinion || '')}</div>
+                <div class="t">${esc(r.operatorName || '')} · ${fmtTime(r.createTime)}</div>
+              </li>`).join('') : '<li><div class="muted small">暂无记录</div></li>'}
+          </ul>
+        </div>`;
+    } catch (e) {
+      content.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    }
+  })();
+
+  function statusLabelOf(s) { return (STATUS_LABEL.trouble[s] || ['—'])[0]; }
+</script>
+</body>
+</html>

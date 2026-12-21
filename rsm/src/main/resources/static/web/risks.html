@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>风险库 · RSM 管理台</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/app.js"></script>
+<script>
+  const content = mountShell('risks', '风险库', '作业必须从这里选风险；等级 A/B/C/D 决定是否需要审批');
+  const editable = can('risk:edit');
+  document.getElementById('head-extra').innerHTML =
+    editable ? '<button onclick="openForm()">新建风险</button>' : '';
+
+  async function load() {
+    try {
+      const payload = await api('/risks?page_number=1&page_size=50');
+      render(payload.data || []);
+    } catch (e) {
+      content.innerHTML = `<div class="card empty">${esc(e.message)}</div>`;
+    }
+  }
+
+  function render(list) {
+    if (!list.length) {
+      content.innerHTML = '<div class="card empty">风险库还是空的。先执行 mysql_init/02_seed.sql，或点右上角新建。</div>';
+      return;
+    }
+    content.innerHTML = `
+      <div class="card">
+        <table>
+          <thead>
+          <tr><th>风险名称</th><th>类型</th><th>等级</th><th>位置</th><th>监管人</th><th>管控标准</th>${editable ? '<th></th>' : ''}</tr>
+          </thead>
+          <tbody>
+          ${list.map(r => `
+            <tr>
+              <td><strong>${esc(r.riskName)}</strong><div class="muted" style="font-size:12px">${esc(r.riskDescribe || '')}</div></td>
+              <td class="muted">${esc(r.riskType || '—')}</td>
+              <td>${levelTag(r.riskLevel)}</td>
+              <td class="muted">${esc(r.position || '—')}</td>
+              <td class="muted">${esc(r.supervisor || '—')}</td>
+              <td class="muted" style="max-width:320px">${esc(r.controlStandard || '—')}</td>
+              ${editable ? `<td>
+                <button class="ghost sm" onclick='openForm(${JSON.stringify(r)})'>编辑</button>
+                <button class="ghost sm" onclick="remove(${r.id})">删除</button>
+              </td>` : ''}
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function openForm(risk) {
+    const r = risk || {};
+    openModal(`
+      <h3>${risk ? '编辑风险' : '新建风险'}</h3>
+      <label class="field">风险名称 *
+        <input id="f-name" value="${esc(r.riskName || '')}">
+      </label>
+      <div class="row mt">
+        <label class="field">风险类型
+          <select id="f-type">
+            ${['作业风险', '生产现场风险', '设备风险', '其他'].map(t =>
+              `<option ${r.riskType === t ? 'selected' : ''}>${t}</option>`).join('')}
+          </select>
+        </label>
+        <label class="field">风险等级 *
+          <select id="f-level">
+            ${['A', 'B', 'C', 'D'].map(l =>
+              `<option value="${l}" ${r.riskLevel === l ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+        </label>
+        <label class="field">位置
+          <input id="f-position" value="${esc(r.position || '')}">
+        </label>
+        <label class="field">监管人
+          <input id="f-supervisor" value="${esc(r.supervisor || '')}">
+        </label>
+      </div>
+      <label class="field mt">管控标准
+        <textarea id="f-standard">${esc(r.controlStandard || '')}</textarea>
+      </label>
+      <label class="field mt">风险描述
+        <input id="f-desc" value="${esc(r.riskDescribe || '')}">
+      </label>
+      <div class="actions">
+        <button class="ghost" onclick="closeModal()">取消</button>
+        <button onclick="save(${risk ? risk.id : 'null'})">保存</button>
+      </div>`);
+  }
+
+  async function save(id) {
+    const body = {
+      riskName: document.getElementById('f-name').value.trim(),
+      riskType: document.getElementById('f-type').value,
+      riskLevel: document.getElementById('f-level').value,
+      position: document.getElementById('f-position').value.trim(),
+      supervisor: document.getElementById('f-supervisor').value.trim(),
+      controlStandard: document.getElementById('f-standard').value.trim(),
+      riskDescribe: document.getElementById('f-desc').value.trim()
+    };
+    if (!body.riskName) { toast('风险名称不能为空'); return; }
+    try {
+      if (id) await api('/risks/' + id, { method: 'PUT', body });
+      else await api('/risks', { method: 'POST', body });
+      closeModal();
+      toast('已保存');
+      load();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function remove(id) {
+    if (!confirm('确认删除这条风险？')) return;
+    try {
+      await api('/risks/' + id, { method: 'DELETE' });
+      toast('已删除');
+      load();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  load();
+</script>
+</body>
+</html>

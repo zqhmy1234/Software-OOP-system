@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>随手拍审核 · RSM 管理台</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/app.js"></script>
+<script>
+  const content = mountShell('snapshots', '随手拍审核', '全员随手拍进入统一审核池，定性为隐患后自动进台账');
+  const extra = document.getElementById('head-extra');
+  extra.innerHTML = `
+    <select id="f-status" onchange="load()">
+      <option value="0">待审核</option>
+      <option value="1">已定性</option>
+      <option value="">全部</option>
+    </select>`;
+
+  async function load() {
+    try {
+      const status = document.getElementById('f-status').value;
+      const q = '/snapshots?page_number=1&page_size=50' + (status !== '' ? '&status=' + status : '');
+      const payload = await api(q);
+      render(payload.data || []);
+    } catch (e) {
+      content.innerHTML = `<div class="card empty">${esc(e.message)}</div>`;
+    }
+  }
+
+  function render(list) {
+    if (!list.length) {
+      content.innerHTML = '<div class="card empty">审核池是空的。现场员工在 H5 用随手拍上报后会出现在这里。</div>';
+      return;
+    }
+    content.innerHTML = `
+      <div class="card">
+        <table>
+          <thead>
+          <tr><th>照片</th><th>问题</th><th>上报人</th><th>位置</th><th>状态</th><th>定性</th><th></th></tr>
+          </thead>
+          <tbody>
+          ${list.map(s => `
+            <tr>
+              <td>${s.imgPath ? `<img src="${esc(s.imgPath)}" style="width:88px;height:66px;object-fit:cover;border-radius:6px">` : '—'}</td>
+              <td><strong>${esc(s.questionTitle)}</strong>
+                  <div class="muted" style="font-size:12px">${esc(s.questionDesc || '')}</div></td>
+              <td class="muted">${esc(s.creatorName || '—')}</td>
+              <td class="muted">${esc(s.location || '—')}</td>
+              <td>${statusTag('snapshot', s.status)}</td>
+              <td>${s.property === 0 ? '<span class="tag bad">隐患</span>'
+                    : s.property === 1 ? '<span class="tag">非隐患</span>' : '<span class="muted">—</span>'}
+                  ${s.troubleId ? `<div class="muted" style="font-size:12px">隐患 #${s.troubleId}</div>` : ''}</td>
+              <td>${s.status === 0 && can('snapshot:audit')
+                    ? `<button class="sm" onclick="review(${s.id})">定性</button>` : ''}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function review(id) {
+    openModal(`
+      <h3>随手拍定性</h3>
+      <label class="field">审核意见
+        <textarea id="f-reply">现场核实，确认为隐患</textarea>
+      </label>
+      <div class="actions">
+        <button class="ghost" onclick="closeModal()">取消</button>
+        <button class="ghost" onclick="doReview(${id}, false)">非隐患</button>
+        <button onclick="doReview(${id}, true)">定性为隐患</button>
+      </div>`);
+  }
+
+  async function doReview(id, asTrouble) {
+    const reply = document.getElementById('f-reply').value.trim();
+    try {
+      await api(`/snapshots/${id}/review`, { method: 'POST', body: { asTrouble, reply } });
+      closeModal();
+      toast(asTrouble ? '已转隐患，进入待指派' : '已标记为非隐患');
+      load();
+    } catch (e) { toast(e.message); }
+  }
+
+  load();
+</script>
+</body>
+</html>

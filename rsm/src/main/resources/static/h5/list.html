@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>巡查 · RSM 现场端</title>
+  <link rel="stylesheet" href="assets/h5.css">
+</head>
+<body>
+<script src="assets/h5.js"></script>
+<script>
+  const listId = new URLSearchParams(location.search).get('listId');
+  const content = mountH5('巡查清单', 'lists', { back: 'lists.html' });
+  const user = currentUser();
+  /** 每个巡检项已经拍好的照片（Blob），提交时再上传 */
+  const photoBuf = {};
+
+  async function load() {
+    try {
+      const payload = await api('/patrol/checklists/' + listId);
+      render(payload.data);
+    } catch (e) {
+      content.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    }
+  }
+
+  function render(list) {
+    const items = list.items || [];
+    const ratio = list.totalCount ? Math.round((list.checkedCount / list.totalCount) * 100) : 0;
+    content.innerHTML = `
+      <div class="card ${list.status === 2 ? 'overdue' : (list.status === 0 ? 'warn' : '')}">
+        <div class="between">
+          <div class="strong">${esc(list.patrolListName)}</div>
+          ${statusTag('list', list.status)}
+        </div>
+        <div class="muted small" style="margin:6px 0 10px">
+          作业：${esc(list.taskName || '—')} · 截止 ${fmtTime(list.deadline)}
+        </div>
+        <div class="progress"><i style="width:${ratio}%"></i></div>
+        <div class="between small muted" style="margin-top:8px">
+          <span>已查 ${list.checkedCount} / ${list.totalCount}</span>
+          <span>隐患 ${list.hiddenTroubleCount}</span>
+        </div>
+      </div>
+      ${items.map(itemCard).join('')}
+      <div class="muted small" style="text-align:center;margin-top:6px">
+        每个巡检项都必须拍照才能提交；断网时自动暂存，联网后补传。
+      </div>`;
+    items.forEach(item => {
+      const input = document.getElementById('file-' + item.id);
+      if (input) input.addEventListener('change', e => onPick(item, e.target.files[0]));
+    });
+  }
+
+  function itemCard(item) {
+    const done = item.status !== 0;
+    return `
+      <div class="card" id="item-${item.id}">
+        <div class="between">
+          <div>
+            <div class="strong">${esc(item.pointName || '巡查点')}</div>
+            <div class="muted small">${esc(item.position || '')}</div>
+          </div>
+          ${statusTag('item', item.status)}
+        </div>
+        <div class="muted small" style="margin:10px 0">检查项：${esc(item.checkItem || '—')}</div>
+        ${done ? `
+          ${item.imgPath ? `<img class="thumb" src="${esc(item.imgPath)}" alt="巡查照片">` : ''}
+          <div class="muted small" style="margin-top:8px">
+            ${esc(item.handlerName || '')} · ${fmtTime(item.checkTime)}
+            ${item.desc ? ' · ' + esc(item.desc) : ''}
+            ${item.hiddenTroubleId ? ` · <a href="trouble.html?troubleId=${item.hiddenTroubleId}">隐患 #${item.hiddenTroubleId}</a>` : ''}
+          </div>
+        ` : `
+          <div class="photo-box" id="box-${item.id}" onclick="document.getElementById('file-${item.id}').click()">
+            <div id="ph-${item.id}">📷 点击拍照（水印自动叠加）</div>
+          </div>
+          <input id="file-${item.id}" type="file" accept="image/*" capture="environment">
+          <div id="actions-${item.id}" style="display:none;margin-top:10px">
+            <label class="f muted small">描述（发现隐患时必填）
+              <textarea id="desc-${item.id}" placeholder="例如：钢丝绳断丝超标"></textarea>
+            </label>
+            <div class="btn-row" style="margin-top:10px">
+              <button class="ghost" onclick="submitItem(${item.id}, 2)">未发现隐患</button>
+              <button class="warn" onclick="submitItem(${item.id}, 3)">发现隐患</button>
+            </div>
+          </div>
+        `}
+      </div>`;
+  }
+
+  async function onPick(item, file) {
+    if (!file) return;
+    const box = document.getElementById('box-' + item.id);
+    toast('正在处理照片…');
+    try {
+      const now = new Date();
+      const blob = await processPhoto(file, [
+        now.toLocaleString(),
+        (item.pointName || '') + ' · ' + (user.nickName || user.username)
+      ]);
+      photoBuf[item.id] = blob;
+      const url = URL.createObjectURL(blob);
+      box.classList.add('filled');
+      box.innerHTML = `<img class="thumb" src="${url}" alt="预览">`;
+      document.getElementById('actions-' + item.id).style.display = 'block';
+      toast('照片已加时间/地点/人员水印');
+    } catch (e) {
+      toast('照片处理失败：' + e.message);
+    }
+  }
+
+  async function submitItem(itemId, status) {
+    const blob = photoBuf[itemId];
+    if (!blob) { toast('请先拍照'); return; }
+    const desc = (document.getElementById('desc-' + itemId).value || '').trim();
+    if (status === 3 && !desc) { toast('发现隐患请填写描述'); return; }
+
+    const geo = await getLocation();
+    const meta = {
+      takenAt: new Date().toISOString(),
+      lat: geo ? geo.lat : null,
+      lng: geo ? geo.lng : null,
+      address: null,
+      operatorName: user.nickName || user.username,
+      pointId: null,
+      geoSource: geo ? geo.source : 'none'
+    };
+    const clientSubmitId = uuid();
+    const buttons = document.querySelectorAll('#actions-' + itemId + ' button');
+    buttons.forEach(b => b.disabled = true);
+
+    try {
+      if (!navigator.onLine) throw new Error('offline');
+      const imgPath = await uploadBlob(blob, clientSubmitId + '.jpg');
+      await api(`/patrol/items/${itemId}/submit`, {
+        method: 'POST',
+        body: { status, imgPath, desc, meta, clientSubmitId }
+      });
+      toast(status === 3 ? '已提交，隐患已进入待审核' : '已提交');
+      setTimeout(load, 400);
+    } catch (e) {
+      if (e.message === 'offline' || /Failed to fetch|NetworkError/.test(e.message)) {
+        await queueSubmit({
+          clientSubmitId, itemId, status, desc, meta, blob
+        });
+        toast('已暂存，联网后自动补传');
+        buttons.forEach(b => b.disabled = false);
+      } else {
+        toast(e.message);
+        buttons.forEach(b => b.disabled = false);
+      }
+    }
+  }
+
+  load();
+</script>
+</body>
+</html>

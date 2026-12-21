@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>扫码巡查 · RSM 现场端</title>
+  <link rel="stylesheet" href="assets/h5.css">
+</head>
+<body>
+<script src="assets/h5.js"></script>
+<script>
+  const content = mountH5('扫码巡查', 'lists', { back: 'lists.html' });
+  const code = new URLSearchParams(location.search).get('code');
+
+  if (code) {
+    lookup(code);
+  } else {
+    content.innerHTML = `
+      <div class="card">
+        <div class="muted small" style="line-height:1.8">
+          用手机系统相机扫描贴在设备旁的二维码，会直接打开本页。
+          手机浏览器在局域网 HTTP 下拿不到摄像头权限，所以这里不调用摄像头，
+          也可以手动输入巡查点编码。
+        </div>
+      </div>
+      <div class="card">
+        <label class="f">巡查点编码
+          <input id="code" placeholder="例如 PT-JK-001">
+        </label>
+        <div class="btn-row">
+          <button onclick="lookup(document.getElementById('code').value.trim())">查询</button>
+          <a href="lists.html" style="flex:1"><button class="ghost">看今日清单</button></a>
+        </div>
+      </div>`;
+  }
+
+  async function lookup(value) {
+    if (!value) { toast('请输入或扫描巡查点编码'); return; }
+    content.innerHTML = '<div class="empty">查询中…</div>';
+    try {
+      const payload = await api('/patrol/scan?code=' + encodeURIComponent(value));
+      const { point, items } = payload.data;
+      if (!items || !items.length) {
+        content.innerHTML = `
+          <div class="card">
+            <div class="strong">${esc(point.patrolName)}</div>
+            <div class="muted small" style="margin-top:6px">${esc(point.position || '')} · ${esc(point.riskName || '')}</div>
+            <div class="muted small" style="margin-top:10px">检查项：${esc(point.checkItem || '—')}</div>
+          </div>
+          <div class="empty">
+            今天这个点位没有待办巡检项。<br>
+            巡检项由当日作业自动生成——先让安全员在管理台建作业。
+          </div>`;
+        return;
+      }
+      content.innerHTML = `
+        <div class="card">
+          <div class="strong">${esc(point.patrolName)}</div>
+          <div class="muted small" style="margin-top:6px">${esc(point.position || '')} · ${esc(point.riskName || '')}</div>
+        </div>
+        ${items.map(i => `
+          <a href="list.html?listId=${i.patrolListId}" style="text-decoration:none;color:inherit">
+            <div class="card tap">
+              <div class="between">
+                <div class="strong">${esc(i.pointName || point.patrolName)}</div>
+                ${statusTag('item', i.status)}
+              </div>
+              <div class="muted small" style="margin-top:8px">${esc(i.checkItem || '')}</div>
+            </div>
+          </a>`).join('')}`;
+    } catch (e) {
+      content.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    }
+  }
+</script>
+</body>
+</html>

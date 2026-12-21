@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>隐患台账 · RSM 管理台</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script src="assets/app.js"></script>
+<script>
+  const content = mountShell('troubles', '隐患台账', '待审核 → 待指派 → 整改中 → 待复查 → 已闭环；超期标红');
+  const extra = document.getElementById('head-extra');
+  extra.innerHTML = `
+    <select id="f-status" onchange="load()">
+      <option value="">全部状态</option>
+      <option value="0">待审核</option>
+      <option value="1">待指派</option>
+      <option value="2">整改中</option>
+      <option value="3">待复查</option>
+      <option value="4">已闭环</option>
+    </select>
+    <label class="muted" style="font-size:12px;margin-left:10px">
+      <input type="checkbox" id="f-overdue" onchange="load()" style="min-width:auto"> 只看超期
+    </label>`;
+
+  let users = [];
+
+  async function load() {
+    try {
+      if (!users.length) {
+        users = (await api('/users')).data || [];
+      }
+      const status = document.getElementById('f-status').value;
+      const overdue = document.getElementById('f-overdue').checked;
+      let q = '/troubles?page_number=1&page_size=50';
+      if (status !== '') q += '&status=' + status;
+      if (overdue) q += '&overdue=true';
+      const payload = await api(q);
+      render(payload.data || []);
+    } catch (e) {
+      content.innerHTML = `<div class="card empty">${esc(e.message)}</div>`;
+    }
+  }
+
+  function isOverdue(t) {
+    if (!t.deadline || t.status === 4) return false;
+    return new Date(String(t.deadline).replace(' ', 'T')) < new Date();
+  }
+
+  const SOURCE = { 0: '巡查', 1: '随手拍', 2: '人工' };
+
+  function render(list) {
+    if (!list.length) {
+      content.innerHTML = '<div class="card empty">没有符合条件的隐患。巡查时勾选“发现隐患”或提交随手拍，就会出现在这里。</div>';
+      return;
+    }
+    content.innerHTML = `
+      <div class="card">
+        <table>
+          <thead>
+          <tr><th>隐患</th><th>来源</th><th>等级</th><th>状态</th><th>整改人</th><th>期限</th><th></th></tr>
+          </thead>
+          <tbody>
+          ${list.map(t => {
+            const over = isOverdue(t);
+            return `
+            <tr class="${over ? 'overdue' : ''}">
+              <td><strong>${esc(t.troubleTitle)}</strong>
+                  <div class="muted" style="font-size:12px">${esc(t.location || '')} · ${esc(t.creatorName || '')}</div></td>
+              <td class="muted">${SOURCE[t.source] || '—'}</td>
+              <td>${levelTag(t.riskLevel)}</td>
+              <td>${statusTag('trouble', t.status)} ${over ? '<span class="tag bad">超期</span>' : ''}</td>
+              <td class="muted">${esc(t.handlerName || '—')}</td>
+              <td class="muted">${fmtTime(t.deadline)}</td>
+              <td style="white-space:nowrap">
+                <button class="ghost sm" onclick="detail(${t.id})">详情</button>
+                ${t.status === 0 && can('trouble:audit') ? `<button class="sm" onclick="audit(${t.id})">审核</button>` : ''}
+                ${t.status === 1 && can('trouble:assign') ? `<button class="sm" onclick="assign(${t.id})">指派</button>` : ''}
+                ${t.status === 2 && can('trouble:rectify') ? `<button class="sm" onclick="rectify(${t.id})">整改反馈</button>` : ''}
+                ${t.status === 3 && can('trouble:review') ? `<button class="sm" onclick="review(${t.id})">复查</button>` : ''}
+              </td>
+            </tr>`;
+          }).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  async function detail(id) {
+    try {
+      const payload = await api('/troubles/' + id);
+      const { trouble: t, statusLabel, records } = payload.data;
+      openModal(`
+        <h3>${esc(t.troubleTitle)} <span class="tag">${esc(statusLabel)}</span></h3>
+        <div class="muted" style="font-size:13px;line-height:1.8">
+          位置：${esc(t.location || '—')} · 来源：${esc(SOURCE[t.source] || '—')}<br>
+          描述：${esc(t.troubleDesc || '—')}<br>
+          期限：${fmtTime(t.deadline)} ${isOverdue(t) ? '<span class="tag bad">已超期</span>' : ''}
+        </div>
+        ${t.troubleImgPath ? `<div class="mt"><img src="${esc(t.troubleImgPath)}" style="max-width:100%;border-radius:8px"></div>` : ''}
+        ${t.handleImgPath ? `<div class="mt"><div class="muted" style="font-size:12px">整改照片</div>
+           <img src="${esc(t.handleImgPath)}" style="max-width:100%;border-radius:8px"></div>` : ''}
+        <h3 style="margin-top:20px">处理时间线</h3>
+        <ul class="timeline">
+          ${records.length ? records.map(r => `
+            <li>
+              <div><strong>${esc(actionLabel(r.action))}</strong>
+                   ${r.fromStatus != null ? `<span class="muted">· ${statusLabelOf(r.fromStatus)} → ${statusLabelOf(r.toStatus)}</span>` : ''}</div>
+              <div class="muted" style="font-size:13px">${esc(r.opinion || '')}</div>
+              <div class="t">${esc(r.operatorName || '')} · ${fmtTime(r.createTime)}</div>
+            </li>`).join('') : '<li><div class="muted">暂无记录</div></li>'}
+        </ul>
+        <div class="actions"><button class="ghost" onclick="closeModal()">关闭</button></div>`);
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  const ACTION = { REPORT: '上报', AUDIT: '审核', ASSIGN: '指派', RECTIFY: '整改', REVIEW: '复查', CLOSE: '关闭' };
+
+  function actionLabel(a) { return ACTION[a] || a; }
+
+  function statusLabelOf(s) { return (STATUS_LABEL.trouble[s] || ['—'])[0]; }
+
+  function audit(id) {
+    openModal(`
+      <h3>隐患审核</h3>
+      <label class="field">审核意见
+        <textarea id="f-opinion">确认为隐患，转待指派</textarea>
+      </label>
+      <div class="actions">
+        <button class="ghost" onclick="closeModal()">取消</button>
+        <button class="ghost" onclick="doAudit(${id}, false)">误报，直接关闭</button>
+        <button onclick="doAudit(${id}, true)">确认为隐患</button>
+      </div>`);
+  }
+
+  async function doAudit(id, asTrouble) {
+    const opinion = document.getElementById('f-opinion').value.trim();
+    try {
+      await api(`/troubles/${id}/audit`, { method: 'POST', body: { asTrouble, opinion } });
+      closeModal();
+      toast(asTrouble ? '已确认隐患，进入待指派' : '已按误报关闭');
+      load();
+    } catch (e) { toast(e.message); }
+  }
+
+  function assign(id) {
+    const options = users
+      .filter(u => u.roleCode !== 'ADMIN')
+      .map(u => `<option value="${u.id}">${esc(u.nickName || u.username)}（${esc(u.roleLabel)}）</option>`)
+      .join('');
+    openModal(`
+      <h3>指派整改</h3>
+      <label class="field">整改人
+        <select id="f-handler">${options}</select>
+      </label>
+      <div class="row mt">
+        <label class="field">整改期限（天）
+          <input id="f-days" type="number" value="3" min="1" max="30">
+        </label>
+      </div>
+      <label class="field mt">指派说明
+        <textarea id="f-opinion">请按要求整改并上传整改照片</textarea>
+      </label>
+      <div class="actions">
+        <button class="ghost" onclick="closeModal()">取消</button>
+        <button onclick="doAssign(${id})">指派</button>
+      </div>`);
+  }
+
+  async function doAssign(id) {
+    const body = {
+      handlerId: Number(document.getElementById('f-handler').value),
+      deadlineDays: Number(document.getElementById('f-days').value),
+      opinion: document.getElementById('f-opinion').value.trim()
+    };
+    try {
+      await api(`/troubles/${id}/assign`, { method: 'POST', body });
+      closeModal();
+      toast('已指派');
+      load();
+    } catch (e) { toast(e.message); }
+  }
+
+  function rectify(id) {
+    openModal(`
+      <h3>整改反馈</h3>
+      <label class="field">整改描述
+        <textarea id="f-desc">已更换防护罩并试运行</textarea>
+      </label>
+      <label class="field mt">整改照片
+        <input id="f-file" type="file" accept="image/*">
+      </label>
+      <div class="actions">
+        <button class="ghost" onclick="closeModal()">取消</button>
+        <button onclick="doRectify(${id})">提交整改</button>
+      </div>`);
+  }
+
+  async function doRectify(id) {
+    const desc = document.getElementById('f-desc').value.trim();
+    const file = document.getElementById('f-file').files[0];
+    try {
+      let imgPath = null;
+      if (file) imgPath = await uploadImage(file);
+      await api(`/troubles/${id}/rectify`, { method: 'POST', body: { desc, imgPath } });
+      closeModal();
+      toast('已提交，等待复查');
+      load();
+    } catch (e) { toast(e.message); }
+  }
+
+  function review(id) {
+    openModal(`
+      <h3>复查</h3>
+      <label class="field">复查意见
+        <textarea id="f-opinion">整改到位，复查通过</textarea>
+      </label>
+      <div class="actions">
+        <button class="ghost" onclick="closeModal()">取消</button>
+        <button class="ghost" onclick="doReview(${id}, false)">不通过，退回整改</button>
+        <button onclick="doReview(${id}, true)">通过并闭环</button>
+      </div>`);
+  }
+
+  async function doReview(id, pass) {
+    const opinion = document.getElementById('f-opinion').value.trim();
+    try {
+      await api(`/troubles/${id}/review`, { method: 'POST', body: { pass, opinion } });
+      closeModal();
+      toast(pass ? '已闭环' : '已退回整改');
+      load();
+    } catch (e) { toast(e.message); }
+  }
+
+  load();
+</script>
+</body>
+</html>
