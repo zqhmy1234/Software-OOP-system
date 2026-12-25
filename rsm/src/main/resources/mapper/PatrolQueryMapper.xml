@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.rc.mapper.PatrolQueryMapper">
+
+    <!--
+        待查项 + 巡检项（实时状态）+ 巡查点 + 风险。
+        巡检项与待查项是一对一（rsm_patrol_item.unverified_risk_id），
+        状态以巡检项为准：没有巡检项时回落到待查项自身的 status。
+    -->
+    <sql id="unverifiedRiskSelect">
+        SELECT u.id,
+               u.unverified_risk_name,
+               u.task_id,
+               u.risk_id,
+               r.risk_name,
+               u.patrol_point_id,
+               p.patrol_name       AS point_name,
+               u.patrol_list_id,
+               u.risk_type,
+               u.admin,
+               u.control_standard,
+               u.position,
+               u.check_item,
+               COALESCE(i.status, u.status) AS status,
+               i.id                AS item_id,
+               i.check_time,
+               i.handler_name,
+               i.handler_img,
+               i.handler_desc,
+               i.hidden_trouble_id,
+               u.create_time
+        FROM rsm_unverified_risk u
+                 LEFT JOIN rsm_patrol_item i ON i.unverified_risk_id = u.id
+                 LEFT JOIN rsm_patrol_point p ON p.id = u.patrol_point_id
+                 LEFT JOIN rsm_risk r ON r.id = u.risk_id
+    </sql>
+
+    <select id="pageUnverifiedRisks" resultType="com.rc.domain.dto.UnverifiedRiskVO">
+        <include refid="unverifiedRiskSelect"/>
+        <where>
+            <if test="checklistId != null">
+                AND u.patrol_list_id = #{checklistId}
+            </if>
+            <if test="taskId != null">
+                AND u.task_id = #{taskId}
+            </if>
+            <if test="pointId != null">
+                AND u.patrol_point_id = #{pointId}
+            </if>
+            <if test="status != null">
+                AND COALESCE(i.status, u.status) = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (u.unverified_risk_name LIKE CONCAT('%', #{keyword}, '%')
+                    OR p.patrol_name LIKE CONCAT('%', #{keyword}, '%')
+                    OR r.risk_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY u.id DESC
+    </select>
+
+    <select id="getUnverifiedRisk" resultType="com.rc.domain.dto.UnverifiedRiskVO">
+        <include refid="unverifiedRiskSelect"/>
+        WHERE u.id = #{id}
+    </select>
+
+</mapper>
