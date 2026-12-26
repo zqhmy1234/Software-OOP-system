@@ -111,31 +111,38 @@ function renderShell(activePage) {
     .join('');
   return `
     <aside class="sidebar">
-      <div class="brand">RSM 安全</div>
+      <div class="brand">RSM 矿山安全管理系统</div>
       ${nav}
-      <div class="spacer"></div>
-      <div class="who">${esc(user.nickName || user.username)}<br>${esc(user.roleLabel || user.roleCode)}</div>
-      <a class="nav" href="/h5/lists.html" target="_blank">移动端 H5 ↗</a>
-      <a class="nav" href="#" onclick="logout();return false;">退出登录</a>
     </aside>`;
 }
 
 function mountShell(activePage, title, subtitle) {
   const shell = renderShell(activePage);
   if (!shell) return null;
+  const user = currentUser();
   document.body.innerHTML = `
     <div class="layout">
       ${shell}
-      <main class="main">
-        <div class="page-head">
-          <div>
-            <h2>${esc(title)}</h2>
-            ${subtitle ? `<div class="sub">${esc(subtitle)}</div>` : ''}
+      <div class="main">
+        <header class="navbar">
+          <div class="crumbs">首页<span class="sep">/</span><b>${esc(title)}</b></div>
+          <div class="navbar-right">
+            <a href="/h5/lists.html" target="_blank">移动端 H5 ↗</a>
+            <span class="user-chip">${esc(user.nickName || user.username)}<b>${esc(user.roleLabel || user.roleCode)}</b></span>
+            <a href="#" onclick="logout();return false;">退出登录</a>
           </div>
-          <div id="head-extra"></div>
+        </header>
+        <div class="page-content">
+          <div class="page-head">
+            <div>
+              <h2>${esc(title)}</h2>
+              ${subtitle ? `<div class="sub">${esc(subtitle)}</div>` : ''}
+            </div>
+            <div id="head-extra"></div>
+          </div>
+          <div id="content"></div>
         </div>
-        <div id="content"></div>
-      </main>
+      </div>
     </div>
     <div class="toast" id="toast"></div>`;
   return document.getElementById('content');

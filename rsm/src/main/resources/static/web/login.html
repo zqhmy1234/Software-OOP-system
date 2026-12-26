@@ -3,46 +3,83 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>登录 · RSM 管理台</title>
+  <title>登录 · RSM 矿山安全管理系统</title>
   <link rel="stylesheet" href="assets/style.css">
   <style>
-    body { display: grid; place-items: center; min-height: 100vh; }
-    .login { width: min(380px, 92vw); }
-    .login h1 { font-size: 20px; letter-spacing: 3px; margin: 0 0 6px; }
-    .login .hint { color: var(--muted); font-size: 12px; margin-bottom: 22px; line-height: 1.7; }
-    .login label.field { margin-bottom: 14px; }
-    .login input { width: 100%; }
-    .login button { width: 100%; margin-top: 6px; }
-    .accounts { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 12px; }
-    .accounts button { width: auto; padding: 4px 10px; font-size: 12px; margin: 4px 4px 0 0; background: transparent; border: 1px solid var(--line); color: var(--muted); }
+    body {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at 18% 22%, rgba(64, 158, 255, .35), transparent 42%),
+        radial-gradient(circle at 82% 78%, rgba(64, 158, 255, .28), transparent 45%),
+        linear-gradient(135deg, #17233d 0%, #223a66 48%, #2f5f9e 100%);
+      padding: 24px;
+    }
+    .login-wrap { width: min(420px, 100%); }
+    .login {
+      background: #fff;
+      border-radius: 8px;
+      padding: 34px 34px 26px;
+      box-shadow: 0 10px 36px rgba(0, 0, 0, .28);
+      margin: 0;
+    }
+    .login .logo {
+      width: 44px;
+      height: 44px;
+      margin: 0 auto 12px;
+      border-radius: 50%;
+      background: var(--brand);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      box-shadow: 0 4px 12px rgba(64, 158, 255, .35);
+    }
+    .login h1 { font-size: 20px; letter-spacing: 2px; margin: 0 0 6px; text-align: center; color: var(--text); font-weight: 600; }
+    .login .hint { color: var(--muted); font-size: 12px; margin-bottom: 24px; line-height: 1.7; text-align: center; }
+    .login label.field { margin-bottom: 16px; }
+    .login input { width: 100%; height: 38px; line-height: 38px; font-size: 14px; }
+    .login button[type=submit] { width: 100%; height: 38px; margin-top: 6px; font-size: 15px; letter-spacing: 4px; }
+    .accounts { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 12px; color: var(--muted); }
+    .accounts button { width: auto; height: 26px; padding: 0 10px; font-size: 12px; margin: 6px 6px 0 0;
+      background: #fff; border: 1px solid var(--line-strong); color: var(--text-regular); }
+    .accounts button:hover { color: var(--brand); border-color: var(--brand-border); background: var(--brand-light); }
     .err { color: var(--danger); font-size: 13px; min-height: 20px; margin-top: 10px; }
+    .copyright { text-align: center; color: rgba(255, 255, 255, .65); font-size: 12px; margin-top: 20px; }
   </style>
 </head>
 <body>
-<form class="login card" onsubmit="return doLogin(event)">
-  <h1>RSM 矿山安全</h1>
-  <div class="hint">风险预控与隐患排查 · MVP<br>作业驱动巡查 / 隐患闭环 / 手机拍照留痕</div>
+<div class="login-wrap">
+  <form class="login" onsubmit="return doLogin(event)">
+    <div class="logo">RSM</div>
+    <h1>RSM 矿山安全管理系统</h1>
+    <div class="hint">风险预控与隐患排查 · MVP<br>作业驱动巡查 / 隐患闭环 / 手机拍照留痕</div>
 
-  <label class="field">账号
-    <input id="username" autocomplete="username" placeholder="admin / safety / supervisor / worker">
-  </label>
-  <label class="field">密码
-    <input id="password" type="password" autocomplete="current-password" placeholder="123456">
-  </label>
+    <label class="field">账号
+      <input id="username" autocomplete="username" placeholder="admin / safety / supervisor / worker">
+    </label>
+    <label class="field">密码
+      <input id="password" type="password" autocomplete="current-password" placeholder="123456">
+    </label>
 
-  <button type="submit">登 录</button>
-  <div class="err" id="err"></div>
+    <button type="submit">登 录</button>
+    <div class="err" id="err"></div>
 
-  <div class="accounts">
-    演示账号（密码都是 123456）：
-    <div>
-      <button type="button" onclick="fill('admin')">管理员</button>
-      <button type="button" onclick="fill('safety')">安全员</button>
-      <button type="button" onclick="fill('supervisor')">隐患主管</button>
-      <button type="button" onclick="fill('worker')">现场员工</button>
+    <div class="accounts">
+      演示账号（密码都是 123456）：
+      <div>
+        <button type="button" onclick="fill('admin')">管理员</button>
+        <button type="button" onclick="fill('safety')">安全员</button>
+        <button type="button" onclick="fill('supervisor')">隐患主管</button>
+        <button type="button" onclick="fill('worker')">现场员工</button>
+      </div>
     </div>
-  </div>
-</form>
+  </form>
+  <div class="copyright">面向对象软件工程课程设计 · RSM 矿山安全管理系统</div>
+</div>
 
 <script src="assets/app.js"></script>
 <script>
